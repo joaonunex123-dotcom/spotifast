@@ -4151,3 +4151,19 @@ msgstr ""
 #: src/ui/soloist.rs:1006
 msgid "Lossless"
 msgstr ""
+
+#: src/ui/login.rs
+msgid "If the browser tab stays loading after you sign in, copy its address and paste it here."
+msgstr ""
+
+#: src/ui/login.rs
+msgid "Paste the tab's address"
+msgstr ""
+
+#: src/ui/login.rs
+msgid "That isn't the address Spotify sent you back to. Copy the address of the tab that starts with http://127.0.0.1."
+msgstr ""
+
+#: src/ui/login.rs
+msgid "Paste Client ID"
+msgstr ""

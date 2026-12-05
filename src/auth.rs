@@ -202,6 +202,44 @@ pub struct TokenResponse {
     pub scope: Option<String>,
 }
 
+/// Hands the listener a redirect it never received, from the address of
+/// the browser's tab. A phone can pause the app while the browser has the
+/// screen, so the tab finds nobody at 127.0.0.1; pasting its address here
+/// makes the same request from inside the app. Returns whether the address
+/// was Spotify's redirect back to Spotifast.
+pub fn hand_over_redirect(address: &str) -> bool {
+    let address = address.trim();
+    let Some(rest) = address
+        .strip_prefix("http://127.0.0.1:")
+        .or_else(|| address.strip_prefix("127.0.0.1:"))
+    else {
+        return false;
+    };
+    let Some(slash) = rest.find('/') else {
+        return false;
+    };
+    let Ok(port) = rest[..slash].parse::<u16>() else {
+        return false;
+    };
+    let target = rest[slash..].to_string();
+    if !target.starts_with(REDIRECT_PATH) || !target.contains("state=") {
+        return false;
+    }
+    std::thread::spawn(move || {
+        use std::io::{Read, Write};
+        match std::net::TcpStream::connect(("127.0.0.1", port)) {
+            Ok(mut stream) => {
+                let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+                let _ = write!(stream, "GET {target} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+                let mut answer = Vec::new();
+                let _ = stream.read_to_end(&mut answer);
+            }
+            Err(error) => log::warn!("could not hand the sign-in back to the app: {error}"),
+        }
+    });
+    true
+}
+
 /// Reserve the callback port before offering or opening browser sign-in.
 pub fn listen_for_redirect(port: u16) -> Result<TcpListener> {
     let address: SocketAddr = ([127, 0, 0, 1], port).into();

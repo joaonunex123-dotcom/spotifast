@@ -4844,3 +4844,19 @@ msgstr "Sem perdas"
 
 #~ msgid "Reduce lyrics motion"
 #~ msgstr "Reduzir movimento da letra"
+
+#: src/ui/login.rs
+msgid "If the browser tab stays loading after you sign in, copy its address and paste it here."
+msgstr "Se a aba do navegador ficar carregando depois de entrar, copie o endereço dela e cole aqui."
+
+#: src/ui/login.rs
+msgid "Paste the tab's address"
+msgstr "Colar o endereço da aba"
+
+#: src/ui/login.rs
+msgid "That isn't the address Spotify sent you back to. Copy the address of the tab that starts with http://127.0.0.1."
+msgstr "Esse não é o endereço para onde o Spotify te mandou de volta. Copie o endereço da aba que começa com http://127.0.0.1."
+
+#: src/ui/login.rs
+msgid "Paste Client ID"
+msgstr "Colar Client ID"

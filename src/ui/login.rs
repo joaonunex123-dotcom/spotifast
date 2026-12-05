@@ -328,6 +328,10 @@ fn sign_in_column(app: &mut App, ui: &mut egui::Ui, connecting: bool, beside: Op
                 theme::regular(12.5),
                 palette.secondary,
             );
+            if super::phone() {
+                ui.add_space(6.0);
+                paste_redirect(app, ui);
+            }
             ui.add_space(6.0);
             if theme::pill_button(ui, &palette, &gettext(locale, "Cancel"), false).clicked() {
                 app.actions.push(Action::CancelSignIn);
@@ -436,6 +440,54 @@ fn sign_in_column(app: &mut App, ui: &mut egui::Ui, connecting: bool, beside: Op
     ui.data_mut(|data| data.insert_temp(proxy_id, proxy_open));
 }
 
+/// The phone's clipboard, where the keyboard cannot paste.
+fn clipboard_text() -> Option<String> {
+    #[cfg(target_os = "android")]
+    {
+        crate::android::clipboard_text()
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        None
+    }
+}
+
+/// On a phone the browser's tab can stall on 127.0.0.1 while the app is
+/// paused behind it. Its address, copied and pasted here, finishes the
+/// sign-in from inside the app.
+fn paste_redirect(app: &mut App, ui: &mut egui::Ui) {
+    let palette = app.palette;
+    let locale = app.locale;
+    let refused = egui::Id::new("login-redirect-refused");
+    wrapped(
+        ui,
+        gettext(
+            locale,
+            "If the browser tab stays loading after you sign in, copy its address and paste it here.",
+        ),
+        theme::regular(12.5),
+        palette.secondary,
+    );
+    if theme::pill_button(ui, &palette, &gettext(locale, "Paste the tab's address"), false)
+        .clicked()
+    {
+        let given = clipboard_text().unwrap_or_default();
+        let handed = crate::auth::hand_over_redirect(&given);
+        ui.data_mut(|data| data.insert_temp(refused, !handed));
+    }
+    if ui.data(|data| data.get_temp::<bool>(refused)).unwrap_or(false) {
+        wrapped(
+            ui,
+            gettext(
+                locale,
+                "That isn't the address Spotify sent you back to. Copy the address of the tab that starts with http://127.0.0.1.",
+            ),
+            theme::regular(12.0),
+            palette.danger,
+        );
+    }
+}
+
 /// The listener's own app's Client ID, kept in settings as Settings keeps it.
 fn client_id_field(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
@@ -463,7 +515,16 @@ fn client_id_field(app: &mut App, ui: &mut egui::Ui) {
         app.settings.web_client_id = (!trimmed.is_empty()).then_some(trimmed);
         app.mark_settings_dirty();
     }
-    let typed = client_id.trim();
+    // The keyboard of a phone cannot paste into the field.
+    if super::phone()
+        && theme::pill_button(ui, &palette, &gettext(locale, "Paste Client ID"), false).clicked()
+        && let Some(pasted) = clipboard_text()
+    {
+        let trimmed = pasted.trim().to_string();
+        app.settings.web_client_id = (!trimmed.is_empty()).then_some(trimmed);
+        app.mark_settings_dirty();
+    }
+    let typed = app.settings.web_client_id.as_deref().unwrap_or("").trim();
     if !typed.is_empty() && !crate::auth::looks_like_client_id(typed) {
         wrapped(
             ui,

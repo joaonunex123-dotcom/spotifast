@@ -229,6 +229,9 @@ egui-winit = { version = "0.36.2", default-features = false }
 # Opens the sign-in page and links in the browser through an intent. Already
 # compiled for eframe's links feature.
 webbrowser = "1"
+# Reading the clipboard through Android's ClipboardManager (src/android.rs).
+jni = "0.21"
+ndk-context = "0.1"
 
 [target.'cfg(unix)'.dependencies]
 # Tells a Soloist that has fully exited from one still dying (`soloist/mod.rs`).

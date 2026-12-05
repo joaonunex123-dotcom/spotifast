@@ -77,6 +77,119 @@ pub fn run(android: AndroidApp) {
     }
 }
 
+/// The text on Android's clipboard. egui has no clipboard on Android, and
+/// a NativeActivity gets no paste from the keyboard, so the sign-in screen
+/// pastes with a button through this.
+pub fn clipboard_text() -> Option<String> {
+    use jni::objects::{JObject, JString};
+    let context = ndk_context::android_context();
+    // SAFETY: ndk-context holds the process's JavaVM and an android.content.Context.
+    let vm = unsafe { jni::JavaVM::from_raw(context.vm().cast()) }.ok()?;
+    let mut env = vm.attach_current_thread().ok()?;
+    let activity = unsafe { JObject::from_raw(context.context().cast()) };
+    let mut read = || -> jni::errors::Result<Option<String>> {
+        let service = env.new_string("clipboard")?;
+        let manager = env
+            .call_method(
+                &activity,
+                "getSystemService",
+                "(Ljava/lang/String;)Ljava/lang/Object;",
+                &[(&service).into()],
+            )?
+            .l()?;
+        if manager.is_null() {
+            return Ok(None);
+        }
+        let clip = env
+            .call_method(&manager, "getPrimaryClip", "()Landroid/content/ClipData;", &[])?
+            .l()?;
+        if clip.is_null() {
+            return Ok(None);
+        }
+        let item = env
+            .call_method(
+                &clip,
+                "getItemAt",
+                "(I)Landroid/content/ClipData$Item;",
+                &[0.into()],
+            )?
+            .l()?;
+        let text = env
+            .call_method(
+                &item,
+                "coerceToText",
+                "(Landroid/content/Context;)Ljava/lang/CharSequence;",
+                &[(&activity).into()],
+            )?
+            .l()?;
+        if text.is_null() {
+            return Ok(None);
+        }
+        let text = env
+            .call_method(&text, "toString", "()Ljava/lang/String;", &[])?
+            .l()?;
+        let text: String = env.get_string(&JString::from(text))?.into();
+        Ok(Some(text))
+    };
+    let text = read();
+    if env.exception_check().unwrap_or(false) {
+        let _ = env.exception_clear();
+    }
+    text.ok().flatten()
+}
+
+/// Puts `text` on Android's clipboard, for egui's Copy, which has no
+/// clipboard of its own on Android.
+fn set_clipboard_text(text: &str) {
+    use jni::objects::{JObject, JValue};
+    let context = ndk_context::android_context();
+    // SAFETY: as in `clipboard_text`.
+    let Ok(vm) = (unsafe { jni::JavaVM::from_raw(context.vm().cast()) }) else {
+        return;
+    };
+    let Ok(mut env) = vm.attach_current_thread() else {
+        return;
+    };
+    let activity = unsafe { JObject::from_raw(context.context().cast()) };
+    let mut write = || -> jni::errors::Result<()> {
+        let service = env.new_string("clipboard")?;
+        let manager = env
+            .call_method(
+                &activity,
+                "getSystemService",
+                "(Ljava/lang/String;)Ljava/lang/Object;",
+                &[(&service).into()],
+            )?
+            .l()?;
+        if manager.is_null() {
+            return Ok(());
+        }
+        let label = env.new_string("Spotifast")?;
+        let text = env.new_string(text)?;
+        let clip = env
+            .call_static_method(
+                "android/content/ClipData",
+                "newPlainText",
+                "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Landroid/content/ClipData;",
+                &[JValue::Object(&label), JValue::Object(&text)],
+            )?
+            .l()?;
+        env.call_method(
+            &manager,
+            "setPrimaryClip",
+            "(Landroid/content/ClipData;)V",
+            &[JValue::Object(&clip)],
+        )?;
+        Ok(())
+    };
+    if write().is_err() {
+        log::warn!("could not copy to the clipboard");
+    }
+    if env.exception_check().unwrap_or(false) {
+        let _ = env.exception_clear();
+    }
+}
+
 struct Window {
     app: App,
     android: AndroidApp,
@@ -125,6 +238,20 @@ impl eframe::App for Window {
         ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
             self.app.frame_ui(ui);
         });
+        // egui's Copy goes nowhere on Android; hand it to the system.
+        let copied: Vec<String> = ui.ctx().output(|output| {
+            output
+                .commands
+                .iter()
+                .filter_map(|command| match command {
+                    egui::OutputCommand::CopyText(text) => Some(text.clone()),
+                    _ => None,
+                })
+                .collect()
+        });
+        if let Some(text) = copied.last() {
+            set_clipboard_text(text);
+        }
         // NativeActivity never raises the keyboard by itself.
         let wants = ui.ctx().egui_wants_keyboard_input();
         if wants != self.keyboard {

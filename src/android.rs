@@ -20,6 +20,12 @@ pub fn run(android: AndroidApp) {
     );
     // Panics go to logcat too, where `adb logcat -s spotifast` finds them.
     std::panic::set_hook(Box::new(|info| log::error!("panic: {info}")));
+    // rustls reads the system roots from a folder; Android keeps them here,
+    // one PEM file per certificate. Set before any thread starts.
+    if std::env::var_os("SSL_CERT_DIR").is_none() {
+        // SAFETY: no other thread of this process reads the environment yet.
+        unsafe { std::env::set_var("SSL_CERT_DIR", "/system/etc/security/cacerts") };
+    }
 
     let base = android
         .internal_data_path()

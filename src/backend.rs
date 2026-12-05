@@ -13,6 +13,21 @@ use std::time::{Duration, Instant};
 use librespot_core::authentication::Credentials;
 use tokio::sync::{mpsc, watch};
 
+/// What a file or folder dialog hands back.
+#[cfg(not(target_os = "android"))]
+pub type PickedFile = rfd::FileHandle;
+
+/// Android has no dialog to answer, so this is only ever a path.
+#[cfg(target_os = "android")]
+pub struct PickedFile(std::path::PathBuf);
+
+#[cfg(target_os = "android")]
+impl PickedFile {
+    pub fn path(&self) -> &std::path::Path {
+        &self.0
+    }
+}
+
 use crate::api::models::*;
 use crate::api::{
     AccountId, ApiClient, ApiError, ApiGateway, ApiSource, NetActivity, Operation, PlayRequest,
@@ -772,11 +787,11 @@ pub enum Command {
         id: String,
         request: u64,
         selected:
-            std::pin::Pin<Box<dyn std::future::Future<Output = Option<rfd::FileHandle>> + Send>>,
+            std::pin::Pin<Box<dyn std::future::Future<Output = Option<PickedFile>> + Send>>,
     },
     ChooseLocalFilesFolder {
         selected:
-            std::pin::Pin<Box<dyn std::future::Future<Output = Option<rfd::FileHandle>> + Send>>,
+            std::pin::Pin<Box<dyn std::future::Future<Output = Option<PickedFile>> + Send>>,
     },
     /// Find the songs in the local files folder, off the UI thread, as the
     /// player does when it starts.
@@ -1446,10 +1461,14 @@ impl Backend {
         if self.offline {
             return;
         }
+        #[cfg(not(target_os = "android"))]
         let selected = rfd::AsyncFileDialog::new()
             .set_title("Choose playlist cover")
             .add_filter("JPEG or PNG image", &["jpg", "jpeg", "png"])
             .pick_file();
+        // No native file picker without Java on Android: nothing is chosen.
+        #[cfg(target_os = "android")]
+        let selected = std::future::ready(None::<PickedFile>);
         self.send(Command::ChoosePlaylistCover {
             id,
             request,
@@ -1462,9 +1481,12 @@ impl Backend {
         if self.offline {
             return;
         }
+        #[cfg(not(target_os = "android"))]
         let selected = rfd::AsyncFileDialog::new()
             .set_title("Choose the local files folder")
             .pick_folder();
+        #[cfg(target_os = "android")]
+        let selected = std::future::ready(None::<PickedFile>);
         self.send(Command::ChooseLocalFilesFolder {
             selected: Box::pin(selected),
         });

@@ -10,6 +10,10 @@ repository = "https://github.com/crmne/spotifast"
 keywords = ["spotify", "music", "egui", "librespot", "player"]
 categories = ["multimedia::audio"]
 
+[workspace]
+# The Android APK is a separate cdylib crate around this library (android/).
+members = [".", "android"]
+
 [lib]
 name = "spotifast"
 path = "src/lib.rs"
@@ -34,7 +38,6 @@ keyring-core = "1"
 # The whole UI. glow keeps the binary and the dependency tree small; wgpu is
 # not needed for a 2D music client.
 # AccessKit connects egui's control names, states, and actions to native screen readers.
-eframe = { version = "0.36.2", default-features = false, features = ["accesskit", "glow", "default_fonts", "links", "wayland", "x11", "persistence"] }
 egui = "0.36.2"
 egui_extras = { version = "0.36.2", features = ["image", "svg"] }
 # The shared foundation of Spotifast, ZapFast, RekordFlash and TonePush
@@ -203,7 +206,6 @@ rustls-webpki = { version = "0.103", default-features = false, features = ["ring
 ring = "0.17"
 base64 = "0.22"
 # Native asynchronous file selection on macOS, Windows and Linux desktop portals.
-rfd = "0.17.2"
 rand = "0.9"
 open = "5"
 percent-encoding = "2"
@@ -215,6 +217,21 @@ hmac = "0.12"
 pbkdf2 = "0.12"
 aes = "0.8"
 ctr = "0.9"
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+rfd = "0.17.2"
+eframe = { version = "0.36.2", default-features = false, features = ["accesskit", "glow", "default_fonts", "links", "wayland", "x11", "persistence"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+# The Android activity eframe runs in (NativeActivity, so the APK needs no Java).
+# eframe's AccessKit bridge needs GameActivity (Java), so Android goes without it.
+eframe = { version = "0.36.2", default-features = false, features = ["android-native-activity", "glow", "default_fonts", "links", "persistence"] }
+android_logger = "0.15"
+# The AndroidApp handle eframe runs in; the same winit eframe compiles.
+winit-android = { package = "winit", version = "0.30", default-features = false, features = ["android-native-activity"] }
+# Opens the sign-in page and links in the browser through an intent. Already
+# compiled for eframe's links feature.
+webbrowser = "1"
 
 [target.'cfg(unix)'.dependencies]
 # Tells a Soloist that has fully exited from one still dying (`soloist/mod.rs`).

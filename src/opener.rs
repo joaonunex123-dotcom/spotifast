@@ -8,8 +8,16 @@
 use std::ffi::OsStr;
 use std::io;
 
+/// Opens a URL in the phone's browser through an Android intent; the
+/// `open` crate only knows desktop launchers.
+#[cfg(target_os = "android")]
+pub fn open(target: impl AsRef<OsStr>) -> io::Result<()> {
+    let target = target.as_ref().to_string_lossy();
+    webbrowser::open(&target)
+}
+
 /// Opens a URL or a path in whatever the desktop uses for it.
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "android")))]
 pub fn open(target: impl AsRef<OsStr>) -> io::Result<()> {
     open::that(target.as_ref())
 }

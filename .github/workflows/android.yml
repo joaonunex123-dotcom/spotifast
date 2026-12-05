@@ -1,0 +1,89 @@
+name: Android APK
+
+on:
+  push:
+    branches: [android]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust toolchain and Android target
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add aarch64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: android
+
+      - name: Install cargo-apk
+        run: cargo install cargo-apk --locked
+
+      # One signing key kept between runs, so a new APK installs over the old
+      # one. If the cache is ever evicted, uninstall once and install again.
+      - name: Restore the signing key
+        uses: actions/cache@v4
+        with:
+          path: android-signing.keystore
+          key: spotifast-android-keystore-v1
+
+      - name: Create the signing key if missing
+        run: |
+          if [ ! -f android-signing.keystore ]; then
+            keytool -genkeypair -v -keystore android-signing.keystore -alias spotifast \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass spotifast -keypass spotifast \
+              -dname "CN=Spotifast Android, O=Personal build"
+          fi
+
+      - name: Build the APK
+        env:
+          CARGO_APK_RELEASE_KEYSTORE: ${{ github.workspace }}/android-signing.keystore
+          CARGO_APK_RELEASE_KEYSTORE_PASSWORD: spotifast
+        run: |
+          export ANDROID_NDK_ROOT="$ANDROID_NDK_LATEST_HOME"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          set -o pipefail
+          cargo apk build -p spotifast-android --release 2>&1 | tee build.log
+
+      # The full log on a branch of its own, readable with plain git.
+      - name: Keep the build log
+        if: always()
+        run: |
+          [ -f build.log ] || echo "no build log" > build.log
+          mkdir -p /tmp/logs && cp build.log /tmp/logs/build.log
+          echo "${{ github.sha }} ${{ job.status }}" > /tmp/logs/status.txt
+          cd /tmp/logs
+          git init -q -b ci-logs
+          git config user.name "android-ci"
+          git config user.email "android-ci@users.noreply.github.com"
+          git add -A && git commit -qm "Android build log for ${{ github.sha }}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci-logs
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spotifast-android
+          path: target/release/apk/spotifast.apk
+
+      # A fixed release page, so the newest APK is one tap away on the phone.
+      - name: Publish the APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete android-latest --cleanup-tag -y || true
+          gh release create android-latest target/release/apk/spotifast.apk \
+            --prerelease --target "${{ github.sha }}" \
+            --title "Spotifast Android (latest build)" \
+            --notes "APK built from ${{ github.sha }}. Open on the phone, download spotifast.apk and install it."

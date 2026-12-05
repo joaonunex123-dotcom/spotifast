@@ -1,0 +1,58 @@
+[package]
+name = "spotifast-android"
+version = "0.17.3"
+edition = "2024"
+rust-version = "1.98"
+license = "MIT"
+description = "Spotifast for Android: the APK around the spotifast library"
+publish = false
+
+[lib]
+# Android loads the app as a shared library from the APK.
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[target.'cfg(target_os = "android")'.dependencies]
+# No MilkDrop (libprojectM needs CMake and its own GL window) and no Soloist
+# adapters, which are macOS and Windows code.
+spotifast = { path = "..", default-features = false }
+
+# Read by cargo-apk (`cargo apk build -p spotifast-android --release`).
+[package.metadata.android]
+package = "rocks.spotifast.android"
+apk_name = "spotifast"
+build_targets = ["aarch64-linux-android"]
+resources = "res"
+
+[package.metadata.android.sdk]
+# AAudio, which cpal plays through, arrived in Android 8.0.
+min_sdk_version = 26
+# 34 keeps the window clear of the status and navigation bars (35 forces
+# edge to edge).
+target_sdk_version = 34
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.INTERNET"
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.ACCESS_NETWORK_STATE"
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.ACCESS_WIFI_STATE"
+
+# Spotify Connect discovery on the local network (mDNS).
+[[package.metadata.android.uses_permission]]
+name = "android.permission.CHANGE_WIFI_MULTICAST_STATE"
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.WAKE_LOCK"
+
+[package.metadata.android.application]
+label = "Spotifast"
+icon = "@mipmap/ic_launcher"
+theme = "@android:style/Theme.DeviceDefault.NoActionBar"
+
+[package.metadata.android.application.activity]
+# Rotating or opening the keyboard keeps the activity (and the music) alive.
+config_changes = "orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
+launch_mode = "singleTask"

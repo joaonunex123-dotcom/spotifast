@@ -532,6 +532,17 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                             app.actions
                                 .push(Action::ShowDialog(crate::model::Dialog::Shortcuts));
                         }
+                        // A phone has no log file to attach to a report.
+                        #[cfg(target_os = "android")]
+                        if super::widgets::menu_item(
+                            ui,
+                            &palette,
+                            Some(Icon::Info),
+                            &gettext(locale, "Copy diagnostic log"),
+                        ) {
+                            crate::android::copy_recent_log();
+                            app.toast(gettext(locale, "Log copied"));
+                        }
                         super::widgets::menu_separator(ui, &palette);
                         if super::widgets::menu_item(
                             ui,

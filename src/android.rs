@@ -11,13 +11,85 @@ pub use egui_winit::winit::platform::android::activity::AndroidApp;
 use crate::app::{App, AppOptions};
 use crate::paths::AppDirs;
 
+/// The log goes to logcat, and its last lines stay in memory so the app
+/// can copy them for a bug report: a phone has no log file to open.
+struct PhoneLog {
+    logcat: android_logger::AndroidLogger,
+    recent: std::sync::Mutex<std::collections::VecDeque<String>>,
+}
+
+static PHONE_LOG: std::sync::OnceLock<&'static PhoneLog> = std::sync::OnceLock::new();
+const RECENT_LINES: usize = 400;
+
+impl PhoneLog {
+    fn install() {
+        let log: &'static PhoneLog = Box::leak(Box::new(PhoneLog {
+            logcat: android_logger::AndroidLogger::new(
+                android_logger::Config::default()
+                    .with_max_level(log::LevelFilter::Debug)
+                    .with_tag("spotifast"),
+            ),
+            recent: Default::default(),
+        }));
+        if log::set_logger(log).is_ok() {
+            log::set_max_level(log::LevelFilter::Debug);
+            let _ = PHONE_LOG.set(log);
+        }
+    }
+
+    /// The app's own debug lines, librespot's information, and warnings
+    /// from everything else.
+    fn wanted(metadata: &log::Metadata) -> bool {
+        let target = metadata.target();
+        let level = metadata.level();
+        if target.starts_with("spotifast") {
+            level <= log::Level::Debug
+        } else if target.starts_with("librespot") {
+            level <= log::Level::Info
+        } else {
+            level <= log::Level::Warn
+        }
+    }
+}
+
+impl log::Log for PhoneLog {
+    fn enabled(&self, metadata: &log::Metadata) -> bool {
+        Self::wanted(metadata)
+    }
+
+    fn log(&self, record: &log::Record) {
+        if !Self::wanted(record.metadata()) {
+            return;
+        }
+        self.logcat.log(record);
+        let line = format!("{} {}: {}", record.level(), record.target(), record.args());
+        if let Ok(mut recent) = self.recent.lock() {
+            if recent.len() == RECENT_LINES {
+                recent.pop_front();
+            }
+            recent.push_back(line);
+        }
+    }
+
+    fn flush(&self) {}
+}
+
+/// Copies the log's last lines to the clipboard, for a bug report.
+pub fn copy_recent_log() {
+    let text = PHONE_LOG
+        .get()
+        .and_then(|log| log.recent.lock().ok())
+        .map(|recent| recent.iter().cloned().collect::<Vec<_>>().join("\n"))
+        .unwrap_or_default();
+    set_clipboard_text(&format!(
+        "Spotifast {} (Android)\n{text}",
+        env!("CARGO_PKG_VERSION")
+    ));
+}
+
 /// Called by the APK's `android_main` once the activity starts.
 pub fn run(android: AndroidApp) {
-    android_logger::init_once(
-        android_logger::Config::default()
-            .with_max_level(log::LevelFilter::Info)
-            .with_tag("spotifast"),
-    );
+    PhoneLog::install();
     // Panics go to logcat too, where `adb logcat -s spotifast` finds them.
     std::panic::set_hook(Box::new(|info| log::error!("panic: {info}")));
     // rustls reads the system roots from a folder; Android keeps them here,
@@ -25,6 +97,14 @@ pub fn run(android: AndroidApp) {
     if std::env::var_os("SSL_CERT_DIR").is_none() {
         // SAFETY: no other thread of this process reads the environment yet.
         unsafe { std::env::set_var("SSL_CERT_DIR", "/system/etc/security/cacerts") };
+    }
+    // librespot keeps each song it streams in a temporary file, and Rust's
+    // temporary folder on Android is /data/local/tmp, which an app cannot
+    // write. The app's own cache folder takes its place.
+    if let Some(tmp) = android.internal_data_path().map(|path| path.join("tmp")) {
+        let _ = std::fs::create_dir_all(&tmp);
+        // SAFETY: as above, before any other thread.
+        unsafe { std::env::set_var("TMPDIR", &tmp) };
     }
 
     let base = android

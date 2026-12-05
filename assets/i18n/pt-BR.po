@@ -4860,3 +4860,11 @@ msgstr "Esse não é o endereço para onde o Spotify te mandou de volta. Copie o
 #: src/ui/login.rs
 msgid "Paste Client ID"
 msgstr "Colar Client ID"
+
+#: src/ui/topbar.rs
+msgid "Copy diagnostic log"
+msgstr "Copiar log de diagnóstico"
+
+#: src/ui/topbar.rs
+msgid "Log copied"
+msgstr "Log copiado"

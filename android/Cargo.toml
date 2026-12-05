@@ -83,8 +83,14 @@ cpal = { git = "https://github.com/crmne/cpal", rev = "fcd8b6ebee9d822426fa8d683
 hyper-proxy2 = { git = "https://github.com/crmne/hyper-proxy2", rev = "efca4811371ddae81c06be168de54194938d70b1" }
 librespot-audio = { git = "https://github.com/crmne/librespot", rev = "46053103d75932e3fa66250d794d4dd827e67c93" }
 librespot-connect = { git = "https://github.com/crmne/librespot", rev = "46053103d75932e3fa66250d794d4dd827e67c93" }
-librespot-core = { git = "https://github.com/crmne/librespot", rev = "46053103d75932e3fa66250d794d4dd827e67c93" }
+librespot-core = { path = "vendor/librespot-core" }
 librespot-metadata = { git = "https://github.com/crmne/librespot", rev = "46053103d75932e3fa66250d794d4dd827e67c93" }
 librespot-oauth = { git = "https://github.com/crmne/librespot", rev = "46053103d75932e3fa66250d794d4dd827e67c93" }
 librespot-playback = { git = "https://github.com/crmne/librespot", rev = "46053103d75932e3fa66250d794d4dd827e67c93" }
 librespot-protocol = { git = "https://github.com/crmne/librespot", rev = "46053103d75932e3fa66250d794d4dd827e67c93" }
+
+# librespot-core with one change for Android (vendor/librespot-core/src/config.rs).
+# The other librespot crates reach core by path inside their git checkout,
+# so the git source is patched as well.
+[patch."https://github.com/crmne/librespot"]
+librespot-core = { path = "vendor/librespot-core" }

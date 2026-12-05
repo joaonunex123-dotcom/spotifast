@@ -6225,6 +6225,7 @@ dependencies = [
  "directories",
  "eframe",
  "egui",
+ "egui-winit",
  "egui_extras",
  "fastframe-audio",
  "fastframe-autostart",
@@ -6310,13 +6311,6 @@ dependencies = [
  "zbus",
  "zbus-secret-service-keyring-store",
  "zip",
-]
-
-[[package]]
-name = "spotifast-android"
-version = "0.17.3"
-dependencies = [
- "spotifast",
 ]
 
 [[package]]

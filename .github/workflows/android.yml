@@ -56,7 +56,7 @@ jobs:
           export ANDROID_NDK_ROOT="$ANDROID_NDK_LATEST_HOME"
           export ANDROID_SDK_ROOT="$ANDROID_HOME"
           set -o pipefail
-          cargo apk build -p spotifast-android --release 2>&1 | tee build.log
+          cd android && cargo apk build --release 2>&1 | tee ../build.log
 
       # The full log on a branch of its own, readable with plain git.
       - name: Keep the build log
@@ -75,7 +75,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: spotifast-android
-          path: target/release/apk/spotifast.apk
+          path: android/target/release/apk/spotifast.apk
 
       # A fixed release page, so the newest APK is one tap away on the phone.
       - name: Publish the APK
@@ -83,7 +83,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete android-latest --cleanup-tag -y || true
-          gh release create android-latest target/release/apk/spotifast.apk \
+          gh release create android-latest android/target/release/apk/spotifast.apk \
             --prerelease --target "${{ github.sha }}" \
             --title "Spotifast Android (latest build)" \
             --notes "APK built from ${{ github.sha }}. Open on the phone, download spotifast.apk and install it."

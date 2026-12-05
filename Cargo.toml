@@ -10,10 +10,6 @@ repository = "https://github.com/crmne/spotifast"
 keywords = ["spotify", "music", "egui", "librespot", "player"]
 categories = ["multimedia::audio"]
 
-[workspace]
-# The Android APK is a separate cdylib crate around this library (android/).
-members = [".", "android"]
-
 [lib]
 name = "spotifast"
 path = "src/lib.rs"
@@ -227,8 +223,9 @@ eframe = { version = "0.36.2", default-features = false, features = ["accesskit"
 # eframe's AccessKit bridge needs GameActivity (Java), so Android goes without it.
 eframe = { version = "0.36.2", default-features = false, features = ["android-native-activity", "glow", "default_fonts", "links", "persistence"] }
 android_logger = "0.15"
-# The AndroidApp handle eframe runs in; the same winit eframe compiles.
-winit-android = { package = "winit", version = "0.30", default-features = false, features = ["android-native-activity"] }
+# The AndroidApp handle eframe runs in, through the winit egui-winit exports
+# (a second name for winit itself would clash with the MilkDrop one).
+egui-winit = { version = "0.36.2", default-features = false }
 # Opens the sign-in page and links in the browser through an intent. Already
 # compiled for eframe's links feature.
 webbrowser = "1"

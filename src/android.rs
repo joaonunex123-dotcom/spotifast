@@ -6,7 +6,7 @@
 //! in the app's private storage, and raises the on-screen keyboard while a
 //! text field has focus.
 
-pub use winit_android::platform::android::activity::AndroidApp;
+pub use egui_winit::winit::platform::android::activity::AndroidApp;
 
 use crate::app::{App, AppOptions};
 use crate::paths::AppDirs;

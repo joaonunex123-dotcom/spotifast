@@ -84,6 +84,28 @@ struct Window {
     keyboard: bool,
 }
 
+impl Window {
+    /// `whole` less the system bars, from the content rect Android reports
+    /// in pixels. Before it reports one, a status bar's worth at the top.
+    fn safe_rect(&self, whole: egui::Rect, pixels_per_point: f32) -> egui::Rect {
+        let content = self.android.content_rect();
+        if content.right <= content.left || content.bottom <= content.top {
+            return egui::Rect::from_min_max(whole.min + egui::vec2(0.0, 32.0), whole.max);
+        }
+        let to_points = |pixels: i32| pixels as f32 / pixels_per_point;
+        let rect = egui::Rect::from_min_max(
+            egui::pos2(to_points(content.left), to_points(content.top)),
+            egui::pos2(to_points(content.right), to_points(content.bottom)),
+        );
+        let safe = rect.intersect(whole);
+        if safe.width() < 100.0 || safe.height() < 100.0 {
+            whole
+        } else {
+            safe
+        }
+    }
+}
+
 impl eframe::App for Window {
     /// As on the desktop: egui's zoom must not override the app's own.
     fn persist_egui_memory(&self) -> bool {
@@ -95,7 +117,14 @@ impl eframe::App for Window {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        self.app.frame_ui(ui);
+        // The window runs under the status and navigation bars; the app
+        // draws inside what they leave, over a ground of its own colour.
+        let whole = ui.max_rect();
+        ui.painter().rect_filled(whole, 0.0, self.app.palette.window);
+        let inner = self.safe_rect(whole, ui.ctx().pixels_per_point());
+        ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
+            self.app.frame_ui(ui);
+        });
         // NativeActivity never raises the keyboard by itself.
         let wants = ui.ctx().egui_wants_keyboard_input();
         if wants != self.keyboard {

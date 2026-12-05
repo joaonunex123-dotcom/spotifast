@@ -46,8 +46,13 @@ pub(crate) fn end_tint_session(ctx: &egui::Context) {
 pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     let fill = eased_fill(ui.ctx(), palette.panel, app.now_playing_tint());
+    let phone = super::phone();
     egui::Panel::bottom("player-bar")
-        .exact_size(theme::PLAYER_BAR_HEIGHT)
+        .exact_size(if phone {
+            PHONE_BAR_HEIGHT
+        } else {
+            theme::PLAYER_BAR_HEIGHT
+        })
         .resizable(false)
         .show_separator_line(false)
         .frame(
@@ -92,6 +97,10 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 rect.top() + 0.5,
                 egui::Stroke::new(1.0, palette.outline),
             );
+            if phone {
+                phone_layout(app, ui, rect, now.as_ref());
+                return;
+            }
             let width = rect.width();
             let side = (width * 0.3).clamp(200.0, 420.0);
             let cy = rect.center().y;
@@ -118,6 +127,82 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             let transport_right = center.center().x + transport_width() / 2.0;
             extras(app, &mut right_ui, now.as_ref(), transport_right);
         });
+}
+
+/// The player bar on a phone: two rows, as the width holds no more. The
+/// song and the device, queue and lyrics buttons on top, the transport and
+/// its progress underneath. The volume is the phone's own buttons.
+const PHONE_BAR_HEIGHT: f32 = 140.0;
+const PHONE_TOP_ROW: f32 = 68.0;
+
+fn phone_layout(app: &mut App, ui: &mut egui::Ui, rect: Rect, now: Option<&NowPlaying>) {
+    let button = 18.0 + theme::ICON_BUTTON_PAD;
+    let icons = 3.0 * button + 2.0 * 8.0;
+    let top = Rect::from_min_max(rect.min, pos2(rect.right(), rect.top() + PHONE_TOP_ROW));
+    let song = Rect::from_min_max(top.min, pos2(top.right() - icons - 8.0, top.bottom()));
+    now_playing_block(app, ui, song, now);
+    let band = Rect::from_min_size(
+        pos2(top.right() - icons, top.center().y - 15.0),
+        vec2(icons, 30.0),
+    );
+    let mut right_ui = ui.new_child(
+        UiBuilder::new()
+            .max_rect(band)
+            .layout(Layout::right_to_left(Align::Center)),
+    );
+    phone_extras(app, &mut right_ui, now);
+    let lower = Rect::from_min_max(pos2(rect.left(), top.bottom() - 8.0), rect.max);
+    transport(app, ui, now, lower);
+}
+
+fn phone_extras(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>) {
+    let palette = app.palette;
+    ui.spacing_mut().item_spacing.x = 8.0;
+    let shade = |on: bool| if on { palette.accent } else { palette.secondary };
+    if theme::icon_button(
+        ui,
+        Icon::Mic,
+        18.0,
+        shade(app.show_lyrics_panel),
+        palette.text,
+        &gettext(app.locale, "Lyrics"),
+    )
+    .clicked()
+    {
+        app.actions.push(Action::ToggleLyricsPanel);
+    }
+    let queue_open = app.show_queue_panel || matches!(app.page(), Page::Queue);
+    if theme::icon_button(
+        ui,
+        Icon::ListVideo,
+        18.0,
+        shade(queue_open),
+        palette.text,
+        &gettext(app.locale, "Queue"),
+    )
+    .clicked()
+    {
+        app.actions.push(Action::ToggleQueuePanel);
+    }
+    let remote = now.is_some_and(|now| !now.local) && !app.targets_own_soloist();
+    let icon = now
+        .filter(|_| remote)
+        .and_then(|now| now.device_kind.as_deref())
+        .map_or(Icon::Speaker, super::devices::device_icon);
+    let devices = theme::icon_button(
+        ui,
+        icon,
+        18.0,
+        shade(remote),
+        palette.text,
+        &gettext(app.locale, "Connect to a device"),
+    );
+    ui.ctx().data_mut(|data| {
+        data.insert_temp(egui::Id::new(super::devices::BUTTON_RECT_ID), devices.rect)
+    });
+    if devices.clicked() {
+        app.actions.push(Action::ToggleDevicesPopup);
+    }
 }
 
 /// Draws the chosen spectrum or waveform of the song playing on this

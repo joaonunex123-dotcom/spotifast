@@ -36,6 +36,55 @@ use crate::backend::AuthStatus;
 use crate::model::{Action, Loadable, Page, ToastKind};
 use crate::theme::{self, Icon};
 
+/// Whether the window is a phone screen: one page at a time, the sidebar
+/// and the side panels taking the whole page, and a two-row player bar.
+/// Always on Android; a demo build can preview it with `SPOTIFAST_PHONE=1`.
+pub fn phone() -> bool {
+    #[cfg(target_os = "android")]
+    {
+        true
+    }
+    #[cfg(all(not(target_os = "android"), feature = "demo"))]
+    {
+        static PREVIEW: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *PREVIEW.get_or_init(|| std::env::var_os("SPOTIFAST_PHONE").is_some())
+    }
+    #[cfg(all(not(target_os = "android"), not(feature = "demo")))]
+    {
+        false
+    }
+}
+
+/// The page's width on a phone, for the panels that take all of it.
+const PHONE_PAGE_WIDTH: &str = "phone-page-width";
+
+/// On a phone, one thing fills the page under the top bar: the sidebar, an
+/// open side panel, or the page itself. Choosing a page in the sidebar puts
+/// it away, so the page it opened is what shows.
+fn phone_page(app: &mut App, ui: &mut egui::Ui) {
+    let width = ui.available_width();
+    ui.ctx()
+        .data_mut(|data| data.insert_temp(Id::new(PHONE_PAGE_WIDTH), width));
+    if app.settings.sidebar_visible {
+        sidebar::show(app, ui);
+        if app
+            .actions
+            .iter()
+            .any(|action| matches!(action, Action::Open(_) | Action::OpenUri(_)))
+        {
+            app.actions.push(Action::ToggleSidebar);
+        }
+    } else if app.show_queue_panel {
+        queue::side_panel(app, ui);
+    } else if app.show_lyrics_panel {
+        lyrics::side_panel(app, ui);
+    } else if app.show_friends_panel {
+        friends::side_panel(app, ui);
+    } else {
+        central(app, ui);
+    }
+}
+
 pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let ctx = ui.ctx().clone();
     let ctx = &ctx;
@@ -94,6 +143,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     player_bar::show(app, ui);
     if app.lyrics_fullscreen.is_some() {
         lyrics::fullscreen(app, ui);
+    } else if phone() {
+        phone_page(app, ui);
     } else {
         if app.settings.sidebar_visible {
             sidebar::show(app, ui);
@@ -144,7 +195,7 @@ pub(crate) const SIDEBAR_MIN_WIDTH: f32 = 210.0;
 /// than the panels' minimum, such as a portrait monitor, then holds the
 /// full-screen window without a minimum wider than itself (#783).
 fn keep_room_for_panels(app: &App, ctx: &Context) {
-    if crate::window::fixed_size() {
+    if crate::window::fixed_size() || phone() {
         return;
     }
     let panels = app.lyrics_fullscreen.is_none();
@@ -189,8 +240,17 @@ pub(crate) fn yielding_panel(
     chosen: f32,
     room: f32,
 ) -> PanelFit {
-    let (min, max) = range.into_inner();
-    let max = max.min(room).max(min);
+    // On a phone the panel is the page: the whole width, and never saved
+    // over the width chosen on a computer.
+    let (min, max) = if phone() {
+        let whole = ctx
+            .data(|data| data.get_temp::<f32>(Id::new(PHONE_PAGE_WIDTH)))
+            .unwrap_or_else(|| ctx.content_rect().width());
+        (whole, whole)
+    } else {
+        range.into_inner()
+    };
+    let max = if phone() { max } else { max.min(room).max(min) };
     let width = chosen.clamp(min, max);
     // egui remembers the width the panel last drew at. While nobody drags
     // its handle, hand it back the chosen width, either way: a resize made
@@ -206,7 +266,7 @@ pub(crate) fn yielding_panel(
     }
     PanelFit {
         range: min..=max,
-        yielding: max < chosen - 0.5,
+        yielding: phone() || max < chosen - 0.5,
     }
 }
 

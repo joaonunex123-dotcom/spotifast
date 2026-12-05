@@ -269,14 +269,17 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             {
                 app.actions.push(Action::Back);
             }
-            if nav_button(
-                ui,
-                &palette,
-                Icon::ChevronRight,
-                app.can_go_forward(),
-                &gettext(locale, "Forward"),
-            )
-            .clicked()
+            // A phone goes forward by opening the page again; the room is the
+            // search field's.
+            if !super::phone()
+                && nav_button(
+                    ui,
+                    &palette,
+                    Icon::ChevronRight,
+                    app.can_go_forward(),
+                    &gettext(locale, "Forward"),
+                )
+                .clicked()
             {
                 app.actions.push(Action::Forward);
             }

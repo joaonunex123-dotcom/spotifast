@@ -45,6 +45,10 @@ fn show_steps(app: &App, ctx: &egui::Context) -> bool {
 const STEPS_OPEN: &str = "login-steps-open";
 
 pub fn show(app: &mut App, ui: &mut egui::Ui, connecting: bool) {
+    if super::phone() {
+        show_phone(app, ui, connecting);
+        return;
+    }
     let soloist = app.is_connected() && app.soloist_waiting();
     let palette = app.palette;
     let ctx = ui.ctx().clone();
@@ -162,6 +166,70 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, connecting: bool) {
         });
 }
 
+/// The sign-in screen on a phone: no card, one column that scrolls, with
+/// the setup steps under the sign-in instead of beside it.
+fn show_phone(app: &mut App, ui: &mut egui::Ui, connecting: bool) {
+    let palette = app.palette;
+    let ctx = ui.ctx().clone();
+    egui::CentralPanel::default()
+        .frame(Frame::new().fill(palette.window))
+        .show(ui, |ui| {
+            let rect = ui.max_rect();
+            let top = super::blend(palette.window, palette.accent, 0.10);
+            super::widgets::paint_vertical_gradient(ui, rect, top, palette.window);
+            let waiting = connecting || matches!(app.auth, AuthStatus::WaitingForBrowser { .. });
+            let steps = !waiting && show_steps(app, &ctx);
+            let width = (rect.width() - 40.0).clamp(200.0, COLUMN);
+            let pad = ((rect.width() - width) / 2.0).max(0.0);
+            egui::ScrollArea::vertical()
+                .id_salt("login-phone-scroll")
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    ui.add_space(32.0);
+                    ui.horizontal_top(|ui| {
+                        ui.add_space(pad);
+                        ui.allocate_ui_with_layout(
+                            Vec2::new(width, 0.0),
+                            Layout::top_down(Align::Center),
+                            |ui| sign_in_column(app, ui, connecting, None),
+                        );
+                    });
+                    if steps {
+                        ui.add_space(20.0);
+                        ui.horizontal_top(|ui| {
+                            ui.add_space(pad);
+                            Frame::new()
+                                .fill(palette.panel)
+                                .stroke(Stroke::new(1.0, palette.outline))
+                                .corner_radius(CornerRadius::same(theme::RADIUS + 4))
+                                .inner_margin(Margin::same(16))
+                                .show(ui, |ui| {
+                                    ui.allocate_ui_with_layout(
+                                        Vec2::new(width - 32.0, 0.0),
+                                        Layout::top_down(Align::Min),
+                                        |ui| setup_steps(app, ui, width - 32.0),
+                                    );
+                                });
+                        });
+                    }
+                    ui.add_space(24.0);
+                    ui.vertical_centered(|ui| {
+                        theme::text(
+                            ui,
+                            gettext(
+                                app.locale,
+                                "Spotifast {version} • not affiliated with Spotify",
+                            )
+                            .replace("{version}", env!("CARGO_PKG_VERSION")),
+                            theme::regular(11.5),
+                            palette.dim,
+                        );
+                    });
+                    ui.add_space(24.0);
+                });
+        });
+}
+
 /// What Spotify's refusal means, and what to do about it.
 fn problem_text(locale: crate::i18n::Locale, problem: SignInProblem) -> String {
     match problem {
@@ -199,7 +267,7 @@ fn sign_in_column(app: &mut App, ui: &mut egui::Ui, connecting: bool, beside: Op
     let locale = app.locale;
     let ctx = ui.ctx().clone();
     let steps = beside.is_some();
-    ui.set_width(beside.unwrap_or(COLUMN));
+    ui.set_width(beside.unwrap_or(COLUMN).min(ui.available_width()));
     ui.spacing_mut().item_spacing.y = 8.0;
     // Beside the steps the card has more to hold in the same height, so
     // the heading is smaller.
